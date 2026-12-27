@@ -68,6 +68,22 @@ const productSchema = new mongoose.Schema(
     sizeShort: {
       type: String
     },
+    price: {
+      type: Number,
+      min: [0, 'Selling price cannot be negative'],
+      default: null
+    },
+    originalPrice: {
+      type: Number,
+      min: [0, 'Original price cannot be negative'],
+      default: null
+    },
+    discountPercentage: {
+      type: Number,
+      min: 0,
+      max: 100,
+      default: 0
+    },
     startingPrice: {
       type: String
     },

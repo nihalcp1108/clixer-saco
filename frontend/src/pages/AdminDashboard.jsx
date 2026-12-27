@@ -14,9 +14,11 @@ import {
   X,
   CheckCircle2,
   RefreshCw,
-  Settings
+  Settings,
+  IndianRupee
 } from 'lucide-react';
-import { fetchProducts, deleteProduct, adminLogout, getFullImageUrl } from '../services/api';
+import { fetchProducts, deleteProduct, updateProductPrice, adminLogout, getFullImageUrl } from '../services/api';
+import { getProductPricing, parseNumericPrice, calculateDiscountPercentage } from '../utils/price';
 import { useProducts } from '../context/ProductContext';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import AdminSettings from '../components/AdminSettings';
@@ -42,6 +44,13 @@ export default function AdminDashboard({ defaultTab = 'products' }) {
   // Delete modal state
   const [productToDelete, setProductToDelete] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+
+  // Edit Price modal state
+  const [priceModalProduct, setPriceModalProduct] = useState(null);
+  const [priceInput, setPriceInput] = useState('');
+  const [originalPriceInput, setOriginalPriceInput] = useState('');
+  const [priceError, setPriceError] = useState('');
+  const [priceSaving, setPriceSaving] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -380,9 +389,42 @@ export default function AdminDashboard({ defaultTab = 'products' }) {
 
                           {/* Price */}
                           <td className="admin-td-price">
-                            <span className="admin-code-pill">
-                              {product.startingPrice && String(product.startingPrice).trim() ? product.startingPrice : '—'}
-                            </span>
+                            {(() => {
+                              const pricing = getProductPricing(product);
+                              return (
+                                <div className="admin-price-cell">
+                                  {pricing.displayPrice ? (
+                                    <div className="admin-price-values">
+                                      <span className="admin-price-selling">{pricing.displayPrice}</span>
+                                      {pricing.displayOriginalPrice && (
+                                        <span className="admin-price-original">{pricing.displayOriginalPrice}</span>
+                                      )}
+                                      {pricing.hasDiscount && (
+                                        <span className="admin-price-discount-badge">{pricing.discountPercentage}% OFF</span>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <span className="admin-sizes-none">Not set</span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="admin-edit-price-btn"
+                                    onClick={() => {
+                                      setPriceModalProduct(product);
+                                      const sell = parseNumericPrice(product.price ?? product.startingPrice);
+                                      const orig = parseNumericPrice(product.originalPrice);
+                                      setPriceInput(sell !== null ? String(sell) : '');
+                                      setOriginalPriceInput(orig !== null ? String(orig) : '');
+                                      setPriceError('');
+                                    }}
+                                    title="Edit Price"
+                                  >
+                                    <IndianRupee size={13} />
+                                    <span>Edit Price</span>
+                                  </button>
+                                </div>
+                              );
+                            })()}
                           </td>
 
                           {/* Available Sizes */}
@@ -447,6 +489,158 @@ export default function AdminDashboard({ defaultTab = 'products' }) {
           </>
         )}
       </main>
+
+      {/* Edit Price Modal Dialog */}
+      {priceModalProduct && (
+        <div className="admin-modal-backdrop" onClick={() => !priceSaving && setPriceModalProduct(null)}>
+          <div className="admin-modal-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="admin-modal-header">
+              <div className="admin-price-icon-box">
+                <IndianRupee size={22} />
+              </div>
+              <div>
+                <h3 className="admin-modal-title">Edit Product Price</h3>
+                <p className="admin-modal-desc">
+                  {priceModalProduct.name} ({priceModalProduct.model || priceModalProduct.code})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPriceModalProduct(null)}
+                className="admin-modal-close-btn"
+                disabled={priceSaving}
+                aria-label="Close dialog"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setPriceError('');
+                const trimmedSell = priceInput.trim();
+                const trimmedOrig = originalPriceInput.trim();
+
+                if (!trimmedSell) {
+                  setPriceError('Selling price is required.');
+                  return;
+                }
+                const sellNum = Number(trimmedSell);
+                if (!Number.isFinite(sellNum) || sellNum < 0) {
+                  setPriceError('Selling price must be a valid number (0 or greater).');
+                  return;
+                }
+
+                let origNum = null;
+                if (trimmedOrig) {
+                  origNum = Number(trimmedOrig);
+                  if (!Number.isFinite(origNum) || origNum < 0) {
+                    setPriceError('Original price must be a valid number (0 or greater).');
+                    return;
+                  }
+                  if (origNum < sellNum) {
+                    setPriceError('Original price must be greater than or equal to selling price.');
+                    return;
+                  }
+                }
+
+                setPriceSaving(true);
+                try {
+                  const pid = priceModalProduct._id || priceModalProduct.id;
+                  const res = await updateProductPrice(pid, {
+                    price: sellNum,
+                    originalPrice: origNum
+                  });
+                  const updated = res?.product;
+                  if (updated) {
+                    setProducts((prev) =>
+                      prev.map((p) => ((p._id || p.id) === pid ? updated : p))
+                    );
+                  }
+                  await refreshProducts();
+                  setSuccessMessage(`Price updated for "${priceModalProduct.name}".`);
+                  setPriceModalProduct(null);
+                } catch (err) {
+                  setPriceError(err.message || 'Failed to update product price.');
+                } finally {
+                  setPriceSaving(false);
+                }
+              }}
+            >
+              <div className="admin-modal-body">
+                {priceError && (
+                  <div className="admin-alert-danger" role="alert" style={{ marginBottom: '1rem' }}>
+                    <AlertTriangle size={16} />
+                    <span>{priceError}</span>
+                  </div>
+                )}
+
+                <div className="admin-form-group">
+                  <label htmlFor="modal-selling-price" className="admin-form-label">
+                    Product Price (₹) <span className="admin-required">*</span>
+                  </label>
+                  <input
+                    id="modal-selling-price"
+                    type="number"
+                    min="0"
+                    step="any"
+                    required
+                    placeholder="e.g. 1499"
+                    value={priceInput}
+                    onChange={(e) => setPriceInput(e.target.value)}
+                    className="admin-form-input"
+                    disabled={priceSaving}
+                    autoFocus
+                  />
+                </div>
+
+                <div className="admin-form-group">
+                  <label htmlFor="modal-original-price" className="admin-form-label">
+                    Original Price (₹) <span style={{ color: '#64748b', fontWeight: 500 }}>(Optional)</span>
+                  </label>
+                  <input
+                    id="modal-original-price"
+                    type="number"
+                    min="0"
+                    step="any"
+                    placeholder="e.g. 1999"
+                    value={originalPriceInput}
+                    onChange={(e) => setOriginalPriceInput(e.target.value)}
+                    className="admin-form-input"
+                    disabled={priceSaving}
+                  />
+                </div>
+
+                {calculateDiscountPercentage(priceInput, originalPriceInput) > 0 && (
+                  <div className="admin-discount-preview">
+                    <span>Discount Preview:</span>
+                    <strong>{calculateDiscountPercentage(priceInput, originalPriceInput)}% OFF</strong>
+                  </div>
+                )}
+              </div>
+
+              <div className="admin-modal-footer">
+                <button
+                  type="button"
+                  onClick={() => setPriceModalProduct(null)}
+                  className="btn btn-secondary"
+                  disabled={priceSaving}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={priceSaving}
+                >
+                  {priceSaving ? 'Saving Price...' : 'Save Price'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Delete Confirmation Modal Dialog */}
       {productToDelete && (

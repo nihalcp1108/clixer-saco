@@ -16,6 +16,87 @@ const parseSizes = (sizes) => {
   return [];
 };
 
+const parsePriceValue = (raw) => {
+  if (raw === undefined || raw === null) return { provided: false, value: null };
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? { provided: true, value: raw } : { provided: true, error: 'Price must be a valid number.' };
+  }
+  const str = String(raw).trim();
+  if (!str) return { provided: true, value: null };
+  const cleaned = str.replace(/[₹,\s]/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(cleaned)) {
+    return { provided: true, value: null, nonNumericText: str };
+  }
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? { provided: true, value: num } : { provided: true, error: 'Price must be a valid number.' };
+};
+
+const parseAndValidatePricing = ({ price, originalPrice, startingPrice }, { requirePrice = false } = {}) => {
+  const parsedPrice = parsePriceValue(price !== undefined ? price : startingPrice);
+  if (parsedPrice.error) {
+    return { error: parsedPrice.error };
+  }
+
+  if (requirePrice && (parsedPrice.value === null || parsedPrice.nonNumericText)) {
+    return { error: 'Product selling price is required and must be a valid number.' };
+  }
+
+  if (parsedPrice.value !== null && parsedPrice.value < 0) {
+    return { error: 'Product selling price cannot be negative.' };
+  }
+
+  const parsedOriginal = parsePriceValue(originalPrice);
+  if (parsedOriginal.error || parsedOriginal.nonNumericText) {
+    return { error: 'Original price must be a valid number.' };
+  }
+
+  if (parsedOriginal.value !== null && parsedOriginal.value < 0) {
+    return { error: 'Original price cannot be negative.' };
+  }
+
+  if (parsedOriginal.value !== null && parsedPrice.value !== null && parsedOriginal.value < parsedPrice.value) {
+    return { error: 'Original price must be greater than or equal to selling price.' };
+  }
+
+  const sellingPrice = parsedPrice.value;
+  const origPrice = parsedOriginal.value;
+  const discountPercentage =
+    sellingPrice !== null && origPrice !== null && origPrice > sellingPrice && origPrice > 0
+      ? Math.round(((origPrice - sellingPrice) / origPrice) * 100)
+      : 0;
+
+  let formattedStartingPrice;
+  if (sellingPrice !== null) {
+    formattedStartingPrice = `₹${sellingPrice.toLocaleString('en-IN')}`;
+  } else if (parsedPrice.nonNumericText) {
+    formattedStartingPrice = parsedPrice.nonNumericText;
+  } else if (parsedPrice.provided) {
+    formattedStartingPrice = '';
+  }
+
+  return {
+    priceProvided: parsedPrice.provided,
+    originalProvided: parsedOriginal.provided,
+    price: sellingPrice,
+    originalPrice: origPrice,
+    discountPercentage,
+    startingPrice: formattedStartingPrice
+  };
+};
+
+const findProductByIdentifier = async (id) => {
+  let product = null;
+  if (id.match(/^[0-9a-fA-F]{24}$/)) {
+    product = await Product.findById(id);
+  }
+  if (!product) {
+    product = await Product.findOne({
+      $or: [{ customId: id }, { model: id }, { code: id }]
+    });
+  }
+  return product;
+};
+
 /**
  * Public: Get all products catalogue
  */
@@ -93,6 +174,7 @@ export const createProduct = async (req, res) => {
       series,
       startingPrice,
       price,
+      originalPrice,
       availableSizes,
       image: bodyImageUrl
     } = req.body;
@@ -132,11 +214,17 @@ export const createProduct = async (req, res) => {
       });
     }
 
-    // 3. Process available sizes
+    // 3. Process available sizes & pricing
     const parsedSizes = parseSizes(availableSizes);
+    const pricing = parseAndValidatePricing({ price, originalPrice, startingPrice });
+    if (pricing.error) {
+      return res.status(400).json({
+        success: false,
+        message: pricing.error
+      });
+    }
 
     // 4. Create in MongoDB
-    const rawStartingPrice = startingPrice !== undefined ? startingPrice : price;
     const newProduct = new Product({
       name: name.trim(),
       model: cleanModel,
@@ -150,7 +238,10 @@ export const createProduct = async (req, res) => {
       material: material?.trim() || 'AISI 304 Stainless Steel',
       variant: variant?.trim(),
       series: series?.trim() || cleanModel,
-      startingPrice: rawStartingPrice !== undefined && rawStartingPrice !== null ? String(rawStartingPrice).trim() : ''
+      price: pricing.price,
+      originalPrice: pricing.originalPrice,
+      discountPercentage: pricing.discountPercentage,
+      startingPrice: pricing.startingPrice !== undefined ? pricing.startingPrice : ''
     });
 
     const savedProduct = await newProduct.save();
@@ -186,6 +277,7 @@ export const updateProduct = async (req, res) => {
       series,
       startingPrice,
       price,
+      originalPrice,
       availableSizes,
       image: bodyImageUrl
     } = req.body;
@@ -219,9 +311,29 @@ export const updateProduct = async (req, res) => {
     if (material) product.material = material.trim();
     if (variant !== undefined) product.variant = variant ? variant.trim() : '';
     if (series !== undefined) product.series = series ? series.trim() : '';
-    if (startingPrice !== undefined || price !== undefined) {
-      const rawStartingPrice = startingPrice !== undefined ? startingPrice : price;
-      product.startingPrice = rawStartingPrice !== null ? String(rawStartingPrice).trim() : '';
+
+    if (price !== undefined || originalPrice !== undefined || startingPrice !== undefined) {
+      const pricing = parseAndValidatePricing({
+        price: price !== undefined ? price : (startingPrice !== undefined ? startingPrice : product.price),
+        originalPrice: originalPrice !== undefined ? originalPrice : product.originalPrice,
+        startingPrice
+      });
+      if (pricing.error) {
+        return res.status(400).json({
+          success: false,
+          message: pricing.error
+        });
+      }
+      if (pricing.priceProvided) {
+        product.price = pricing.price;
+        if (pricing.startingPrice !== undefined) {
+          product.startingPrice = pricing.startingPrice;
+        }
+      }
+      if (pricing.originalProvided) {
+        product.originalPrice = pricing.originalPrice;
+      }
+      product.discountPercentage = pricing.discountPercentage;
     }
 
     // 2. Handle image replacement
@@ -256,6 +368,56 @@ export const updateProduct = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Failed to update product.'
+    });
+  }
+};
+
+/**
+ * Protected: Update product pricing (selling price, optional original price, calculated discount)
+ * PATCH /api/products/:id/price
+ */
+export const updateProductPrice = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { price, originalPrice } = req.body;
+
+    const product = await findProductByIdentifier(id);
+    if (!product) {
+      return res.status(404).json({
+        success: false,
+        message: 'Product not found for price update.'
+      });
+    }
+
+    const pricing = parseAndValidatePricing(
+      { price, originalPrice },
+      { requirePrice: true }
+    );
+
+    if (pricing.error) {
+      return res.status(400).json({
+        success: false,
+        message: pricing.error
+      });
+    }
+
+    product.price = pricing.price;
+    product.originalPrice = pricing.originalPrice;
+    product.discountPercentage = pricing.discountPercentage;
+    product.startingPrice = pricing.startingPrice;
+
+    const updatedProduct = await product.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Product price updated successfully',
+      product: updatedProduct
+    });
+  } catch (error) {
+    console.error('Error updating product price:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to update product price.'
     });
   }
 };

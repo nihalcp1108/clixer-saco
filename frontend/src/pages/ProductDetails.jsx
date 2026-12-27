@@ -9,6 +9,7 @@ import CertificationStrip from '../components/CertificationStrip';
 import SEO from '../components/SEO/SEO';
 import { SEO_CONFIG } from '../config/seo';
 import { fetchProductById, getFullImageUrl } from '../services/api';
+import { getProductPricing } from '../utils/price';
 import { useProducts } from '../context/ProductContext';
 import { COMPANY_INFO, products as staticCatalogue } from '../data/products';
 
@@ -89,6 +90,7 @@ export default function ProductDetails() {
     ((product.material && product.material.includes('202') && product.material.includes('304')) ||
       DUAL_GRADE_CODES.includes(codeOrModel));
   const hasAisi = product && ((product.material && product.material.includes('AISI')) || product.badge);
+  const pricing = getProductPricing(product);
 
   const whatsappMessage = product
     ? encodeURIComponent(
@@ -254,10 +256,22 @@ export default function ProductDetails() {
                     fontWeight: 700,
                     color: 'var(--primary, #c84b60)',
                     letterSpacing: '0.5px',
-                    marginBottom: '1.5rem'
+                    marginBottom: pricing.displayPrice ? '0.85rem' : '1.5rem'
                   }}>
                     {codeOrModel}
                   </div>
+
+                  {pricing.displayPrice && (
+                    <div className="product-detail-price-row" style={{ marginBottom: '1.5rem' }}>
+                      <span className="product-detail-price product-detail-price-lg">{pricing.displayPrice}</span>
+                      {pricing.displayOriginalPrice && (
+                        <span className="product-detail-original-price">{pricing.displayOriginalPrice}</span>
+                      )}
+                      {pricing.hasDiscount && (
+                        <span className="product-detail-discount">{pricing.discountPercentage}% OFF</span>
+                      )}
+                    </div>
+                  )}
 
                   {/* Material & Spec Row */}
                   <div style={{

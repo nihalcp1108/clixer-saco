@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Upload, X, Plus, AlertCircle, Image as ImageIcon, Check, ArrowLeft } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getFullImageUrl } from '../services/api';
+import { parseNumericPrice, calculateDiscountPercentage } from '../utils/price';
 
 const SIZE_PRESETS = [
   { label: 'Channel Drainer (5 Sizes)', sizes: ['105 × 300 mm', '105 × 450 mm', '105 × 600 mm', '105 × 750 mm', '105 × 900 mm'] },
@@ -18,7 +19,8 @@ export default function ProductForm({
   const [model, setModel] = useState('');
   const [category, setCategory] = useState('channel-drainers');
   const [material, setMaterial] = useState('AISI 304 Stainless Steel');
-  const [startingPrice, setStartingPrice] = useState('');
+  const [price, setPrice] = useState('');
+  const [originalPrice, setOriginalPrice] = useState('');
   const [availableSizes, setAvailableSizes] = useState([]);
   const [newSizeInput, setNewSizeInput] = useState('');
   const [imageFile, setImageFile] = useState(null);
@@ -31,7 +33,10 @@ export default function ProductForm({
       setModel(initialData.model || initialData.code || '');
       setCategory(initialData.category || 'channel-drainers');
       setMaterial(initialData.material || 'AISI 304 Stainless Steel');
-      setStartingPrice(initialData.startingPrice || '');
+      const resolvedSell = parseNumericPrice(initialData.price ?? initialData.startingPrice);
+      const resolvedOrig = parseNumericPrice(initialData.originalPrice);
+      setPrice(resolvedSell !== null ? String(resolvedSell) : '');
+      setOriginalPrice(resolvedOrig !== null ? String(resolvedOrig) : '');
       setAvailableSizes(initialData.availableSizes ? [...initialData.availableSizes] : []);
       setImagePreview(initialData.image || '');
     }
@@ -94,6 +99,32 @@ export default function ProductForm({
       return;
     }
 
+    const trimmedPrice = price.trim();
+    const trimmedOriginal = originalPrice.trim();
+
+    if (!trimmedPrice) {
+      setFormError('Please enter a Product Price.');
+      return;
+    }
+
+    const numericPrice = Number(trimmedPrice);
+    if (!Number.isFinite(numericPrice) || numericPrice < 0) {
+      setFormError('Product Price must be a valid number (0 or greater).');
+      return;
+    }
+
+    if (trimmedOriginal) {
+      const numericOrig = Number(trimmedOriginal);
+      if (!Number.isFinite(numericOrig) || numericOrig < 0) {
+        setFormError('Original Price must be a valid number (0 or greater).');
+        return;
+      }
+      if (numericOrig < numericPrice) {
+        setFormError('Original Price must be greater than or equal to Selling Price.');
+        return;
+      }
+    }
+
     if (!isEdit && !imageFile && !imagePreview) {
       setFormError('Please upload an image for this product.');
       return;
@@ -106,7 +137,8 @@ export default function ProductForm({
     formData.append('code', model.trim());
     formData.append('category', category);
     formData.append('material', material);
-    formData.append('startingPrice', startingPrice.trim());
+    formData.append('price', String(numericPrice));
+    formData.append('originalPrice', trimmedOriginal ? String(Number(trimmedOriginal)) : '');
     formData.append('availableSizes', JSON.stringify(availableSizes));
 
     if (imageFile) {
@@ -204,23 +236,49 @@ export default function ProductForm({
               </div>
             </div>
 
-            <div className="admin-form-group" style={{ marginTop: '1rem' }}>
-              <label htmlFor="product-price" className="admin-form-label">
-                Price (Displayed on Home Page)
-              </label>
-              <input
-                id="product-price"
-                type="text"
-                placeholder="e.g. ₹2,832 or On Request"
-                value={startingPrice}
-                onChange={(e) => setStartingPrice(e.target.value)}
-                className="admin-form-input"
-                disabled={loading}
-              />
-              <p className="admin-hint-text" style={{ marginTop: '0.35rem', marginBottom: 0 }}>
-                Enter the starting price (e.g. ₹2,832) or text like &quot;On Request&quot;. Shown on the product card on the home page.
-              </p>
+            <div className="admin-form-row" style={{ marginTop: '1rem' }}>
+              <div className="admin-form-group" style={{ flex: 1 }}>
+                <label htmlFor="product-price" className="admin-form-label">
+                  Product Price (₹) <span className="admin-required">*</span>
+                </label>
+                <input
+                  id="product-price"
+                  type="number"
+                  min="0"
+                  step="any"
+                  required
+                  placeholder="e.g. 1499"
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value)}
+                  className="admin-form-input"
+                  disabled={loading}
+                />
+              </div>
+
+              <div className="admin-form-group" style={{ flex: 1 }}>
+                <label htmlFor="product-original-price" className="admin-form-label">
+                  Original Price (₹) <span style={{ color: '#64748b', fontWeight: 500 }}>(Optional)</span>
+                </label>
+                <input
+                  id="product-original-price"
+                  type="number"
+                  min="0"
+                  step="any"
+                  placeholder="e.g. 1999"
+                  value={originalPrice}
+                  onChange={(e) => setOriginalPrice(e.target.value)}
+                  className="admin-form-input"
+                  disabled={loading}
+                />
+              </div>
             </div>
+
+            {calculateDiscountPercentage(price, originalPrice) > 0 && (
+              <div className="admin-discount-preview">
+                <span>Calculated Discount:</span>
+                <strong>{calculateDiscountPercentage(price, originalPrice)}% OFF</strong>
+              </div>
+            )}
           </div>
 
           {/* Available Sizes Section */}

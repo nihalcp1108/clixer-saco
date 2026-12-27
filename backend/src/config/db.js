@@ -3,13 +3,29 @@ import Product from '../models/Product.js';
 import Admin from '../models/Admin.js';
 import { seedProducts } from '../data/seedProducts.js';
 
+let retryTimer = null;
+
 export const connectDB = async () => {
-  const mongoUri = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/clixer';
+  if (mongoose.connection.readyState === 1) {
+    return true;
+  }
+
+  const mongoUri = (process.env.MONGODB_URI || process.env.MONGO_URI || '').trim();
+  if (!mongoUri) {
+    console.error('MongoDB connection error: MONGODB_URI environment variable is not configured.');
+    return false;
+  }
 
   try {
     const maskedUri = mongoUri.replace(/:([^:@]+)@/, ':****@');
     console.log(`Connecting to MongoDB at ${maskedUri}...`);
-    await mongoose.connect(mongoUri);
+    await mongoose.connect(mongoUri, {
+      serverSelectionTimeoutMS: 10000
+    });
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
     console.log('Connected to MongoDB successfully.');
 
     // Seed initial products if collection is completely empty
@@ -39,11 +55,18 @@ export const connectDB = async () => {
     } catch (adminInitErr) {
       console.error('Note: Admin initialization check in MongoDB skipped:', adminInitErr.message);
     }
+    return true;
   } catch (error) {
     console.error('MongoDB connection error:', error.message);
-    console.error('Check your MONGO_URI environment variable and ensure MongoDB Atlas IP Access List allows 0.0.0.0/0.');
+    console.error('Check your MONGODB_URI environment variable and ensure MongoDB Atlas IP Access List allows your IP.');
     // Do not crash the entire process immediately on transient connection error;
     // retry connection in 5 seconds so server stays available for health checks.
-    setTimeout(connectDB, 5000);
+    if (!retryTimer) {
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        connectDB();
+      }, 5000);
+    }
+    return false;
   }
 };
