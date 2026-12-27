@@ -4,6 +4,7 @@ import { X, ShieldCheck } from 'lucide-react';
 import SEO from './SEO/SEO';
 import { SEO_CONFIG } from '../config/seo';
 import { getFullImageUrl } from '../services/api';
+import { getProductPricing } from '../utils/price';
 import { lockScroll, unlockScroll } from '../utils/scrollLock';
 
 export default function ProductModal({ product, onClose }) {
@@ -51,6 +52,7 @@ export default function ProductModal({ product, onClose }) {
     DUAL_GRADE_CODES.includes(codeOrModel);
 
   const hasAisi = (product.material && product.material.includes('AISI')) || product.badge;
+  const pricing = getProductPricing(product);
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -115,6 +117,18 @@ export default function ProductModal({ product, onClose }) {
           <div className="modal-minimal-info">
             <h2 className="modal-minimal-name">{product.name}</h2>
             <div className="modal-minimal-code">{codeOrModel}</div>
+
+            {pricing.displayPrice && (
+              <div className="product-detail-price-row" style={{ marginBottom: '1.25rem' }}>
+                <span className="product-detail-price">{pricing.displayPrice}</span>
+                {pricing.displayOriginalPrice && (
+                  <span className="product-detail-original-price">{pricing.displayOriginalPrice}</span>
+                )}
+                {pricing.hasDiscount && (
+                  <span className="product-detail-discount">{pricing.discountPercentage}% OFF</span>
+                )}
+              </div>
+            )}
 
             {/* 4. Available Sizes (where applicable) */}
             {product.availableSizes && product.availableSizes.length > 0 && (

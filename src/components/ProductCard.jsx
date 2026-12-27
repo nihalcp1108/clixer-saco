@@ -2,6 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShieldCheck } from 'lucide-react';
 import { getFullImageUrl } from '../services/api';
+import { getProductPricing } from '../utils/price';
 
 const DUAL_GRADE_CODES = ['CLX 101', 'CLX 102', 'CLX 103', 'CLX 110', 'CLX 801', 'CLX 802', 'CLX 807'];
 
@@ -15,6 +16,7 @@ export default function ProductCard({ product, index = 0, onSelect }) {
     DUAL_GRADE_CODES.includes(codeOrModel);
 
   const hasAisi = (product.material && product.material.includes('AISI')) || product.badge;
+  const pricing = getProductPricing(product);
 
   const handleClick = () => {
     if (onSelect) {
@@ -65,10 +67,21 @@ export default function ProductCard({ product, index = 0, onSelect }) {
         />
       </div>
 
-      {/* 2. Product Name & 3. Product Code */}
+      {/* 2. Product Name, 3. Product Code & 4. Price */}
       <div className="b2b-card-body">
         <h3 className="b2b-card-name">{product.name}</h3>
         <p className="b2b-card-code">{codeOrModel}</p>
+        {pricing.displayPrice && (
+          <div className="b2b-card-price-row">
+            <span className="b2b-card-price">{pricing.displayPrice}</span>
+            {pricing.displayOriginalPrice && (
+              <span className="b2b-card-original-price">{pricing.displayOriginalPrice}</span>
+            )}
+            {pricing.hasDiscount && (
+              <span className="b2b-card-discount">{pricing.discountPercentage}% OFF</span>
+            )}
+          </div>
+        )}
       </div>
     </article>
   );

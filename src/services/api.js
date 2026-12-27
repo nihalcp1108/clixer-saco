@@ -228,6 +228,23 @@ export const updateProduct = async (id, formData) => {
   return await handleResponse(response);
 };
 
+export const updateProductPrice = async (id, { price, originalPrice }) => {
+  const token = getAuthToken();
+  if (!token) throw new Error('Unauthorized. Please log in.');
+
+  const response = await fetch(`${API_BASE}/products/${id}/price`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify({ price, originalPrice })
+  });
+
+  return await handleResponse(response);
+};
+
 export const deleteProduct = async (id) => {
   const token = getAuthToken();
   if (!token) throw new Error('Unauthorized. Please log in.');
