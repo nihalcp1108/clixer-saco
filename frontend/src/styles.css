@@ -4051,6 +4051,14 @@ h1, h2, h3, h4, h5, h6 {
   margin: 0;
 }
 
+.b2b-card-price {
+  font-family: var(--font-heading);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text-main);
+  margin: 0.45rem 0 0 0;
+}
+
 .b2b-card-title {
   font-family: var(--font-heading);
   font-size: 1.18rem;

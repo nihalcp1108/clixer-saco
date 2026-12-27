@@ -18,6 +18,7 @@ export default function ProductForm({
   const [model, setModel] = useState('');
   const [category, setCategory] = useState('channel-drainers');
   const [material, setMaterial] = useState('AISI 304 Stainless Steel');
+  const [startingPrice, setStartingPrice] = useState('');
   const [availableSizes, setAvailableSizes] = useState([]);
   const [newSizeInput, setNewSizeInput] = useState('');
   const [imageFile, setImageFile] = useState(null);
@@ -30,6 +31,7 @@ export default function ProductForm({
       setModel(initialData.model || initialData.code || '');
       setCategory(initialData.category || 'channel-drainers');
       setMaterial(initialData.material || 'AISI 304 Stainless Steel');
+      setStartingPrice(initialData.startingPrice || '');
       setAvailableSizes(initialData.availableSizes ? [...initialData.availableSizes] : []);
       setImagePreview(initialData.image || '');
     }
@@ -104,6 +106,7 @@ export default function ProductForm({
     formData.append('code', model.trim());
     formData.append('category', category);
     formData.append('material', material);
+    formData.append('startingPrice', startingPrice.trim());
     formData.append('availableSizes', JSON.stringify(availableSizes));
 
     if (imageFile) {
@@ -199,6 +202,24 @@ export default function ProductForm({
                   <option value="Precision Polymer">Precision Polymer</option>
                 </select>
               </div>
+            </div>
+
+            <div className="admin-form-group" style={{ marginTop: '1rem' }}>
+              <label htmlFor="product-price" className="admin-form-label">
+                Price (Displayed on Home Page)
+              </label>
+              <input
+                id="product-price"
+                type="text"
+                placeholder="e.g. ₹2,832 or On Request"
+                value={startingPrice}
+                onChange={(e) => setStartingPrice(e.target.value)}
+                className="admin-form-input"
+                disabled={loading}
+              />
+              <p className="admin-hint-text" style={{ marginTop: '0.35rem', marginBottom: 0 }}>
+                Enter the starting price (e.g. ₹2,832) or text like &quot;On Request&quot;. Shown on the product card on the home page.
+              </p>
             </div>
           </div>
 

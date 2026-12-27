@@ -91,6 +91,8 @@ export const createProduct = async (req, res) => {
       material,
       variant,
       series,
+      startingPrice,
+      price,
       availableSizes,
       image: bodyImageUrl
     } = req.body;
@@ -134,6 +136,7 @@ export const createProduct = async (req, res) => {
     const parsedSizes = parseSizes(availableSizes);
 
     // 4. Create in MongoDB
+    const rawStartingPrice = startingPrice !== undefined ? startingPrice : price;
     const newProduct = new Product({
       name: name.trim(),
       model: cleanModel,
@@ -146,7 +149,8 @@ export const createProduct = async (req, res) => {
       categoryLabel: categoryLabel?.trim() || (category === 'channel-drainers' ? 'Channel Drainer' : 'Square Drainer'),
       material: material?.trim() || 'AISI 304 Stainless Steel',
       variant: variant?.trim(),
-      series: series?.trim() || cleanModel
+      series: series?.trim() || cleanModel,
+      startingPrice: rawStartingPrice !== undefined && rawStartingPrice !== null ? String(rawStartingPrice).trim() : ''
     });
 
     const savedProduct = await newProduct.save();
@@ -180,6 +184,8 @@ export const updateProduct = async (req, res) => {
       material,
       variant,
       series,
+      startingPrice,
+      price,
       availableSizes,
       image: bodyImageUrl
     } = req.body;
@@ -213,6 +219,10 @@ export const updateProduct = async (req, res) => {
     if (material) product.material = material.trim();
     if (variant !== undefined) product.variant = variant ? variant.trim() : '';
     if (series !== undefined) product.series = series ? series.trim() : '';
+    if (startingPrice !== undefined || price !== undefined) {
+      const rawStartingPrice = startingPrice !== undefined ? startingPrice : price;
+      product.startingPrice = rawStartingPrice !== null ? String(rawStartingPrice).trim() : '';
+    }
 
     // 2. Handle image replacement
     if (req.file) {

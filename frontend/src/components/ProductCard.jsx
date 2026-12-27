@@ -65,10 +65,13 @@ export default function ProductCard({ product, index = 0, onSelect }) {
         />
       </div>
 
-      {/* 2. Product Name & 3. Product Code */}
+      {/* 2. Product Name, 3. Product Code & 4. Price */}
       <div className="b2b-card-body">
         <h3 className="b2b-card-name">{product.name}</h3>
         <p className="b2b-card-code">{codeOrModel}</p>
+        {product.startingPrice && String(product.startingPrice).trim() && (
+          <p className="b2b-card-price">{product.startingPrice}</p>
+        )}
       </div>
     </article>
   );

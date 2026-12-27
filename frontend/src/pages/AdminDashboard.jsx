@@ -330,6 +330,7 @@ export default function AdminDashboard({ defaultTab = 'products' }) {
                       <th>Product Name</th>
                       <th>Model / Code</th>
                       <th>Category</th>
+                      <th>Price</th>
                       <th>Available Sizes</th>
                       <th style={{ textAlign: 'right', width: '160px' }}>Actions</th>
                     </tr>
@@ -375,6 +376,13 @@ export default function AdminDashboard({ defaultTab = 'products' }) {
                               <span className="admin-mini-badge">AISI 304</span>
                               {has202 && <span className="admin-mini-badge admin-mini-badge-202">AISI 202</span>}
                             </div>
+                          </td>
+
+                          {/* Price */}
+                          <td className="admin-td-price">
+                            <span className="admin-code-pill">
+                              {product.startingPrice && String(product.startingPrice).trim() ? product.startingPrice : '—'}
+                            </span>
                           </td>
 
                           {/* Available Sizes */}
